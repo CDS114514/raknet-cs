@@ -13,7 +13,8 @@ namespace RaknetCS.Network
         public AsyncUdpClient Socket { get; private set; }
         public RaknetSession Session { get; private set; }
         private ulong guid;
-        private byte rak_version = 0xB;
+        //private byte rak_version = 0xB; 
+        private byte rak_version = 0x8; // NetEase
 
         public delegate void SessionEstablishedDelegate(RaknetSession session);
         public SessionEstablishedDelegate SessionEstablished = delegate { };

@@ -18,7 +18,8 @@ namespace RaknetCS.Network
         private static readonly Dictionary<int, List<(Type, Delegate)>> Listeners = new Dictionary<int, List<(Type, Delegate)>>();
         private Dictionary<IPEndPoint, RaknetSession> Sessions = new Dictionary<IPEndPoint, RaknetSession>();
 
-        private byte rak_version = 0xB;
+        //private byte rak_version = 0xB;
+        private byte rak_version = 0x8; // NetEase
         private ulong guid;
 
         public string Motd { get; set; } = "";
