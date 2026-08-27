@@ -19,17 +19,23 @@ namespace RaknetCS.Network
         private Dictionary<IPEndPoint, RaknetSession> Sessions = new Dictionary<IPEndPoint, RaknetSession>();
 
         //private byte rak_version = 0xB;
-        private byte rak_version = 0x8; // NetEase
+        private readonly byte rak_version; // RakNet 协议版本（可自由指定；默认 0x8 网易）
         private ulong guid;
 
         public string Motd { get; set; } = "";
 
-        public RaknetListener(IPEndPoint address)
+        /// <summary>
+        /// 创建 RakNet 监听器（服务端）。
+        /// </summary>
+        /// <param name="address">监听地址</param>
+        /// <param name="rakVersion">RakNet 协议版本号（会话携带）。默认 0x8（网易国服）；Bedrock 原版为 0xB（11），可通过此参数指定。</param>
+        public RaknetListener(IPEndPoint address, byte rakVersion = 0x8)
         {
             Socket = new AsyncUdpClient(address);
             Socket.PacketReceived += OnPacketReceived;
             SessionConnected += OnSessionEstablished;
             guid = (ulong)(new Random().NextDouble() * ulong.MaxValue);
+            rak_version = rakVersion;
         }
 
         public void Subscribe<T>(Action<IPEndPoint, T> action) where T : Packet

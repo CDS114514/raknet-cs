@@ -13,17 +13,22 @@ namespace RaknetCS.Network
         public AsyncUdpClient Socket { get; private set; }
         public RaknetSession Session { get; private set; }
         private ulong guid;
-        //private byte rak_version = 0xB; 
-        private byte rak_version = 0x8; // NetEase
+        private readonly byte rak_version; // RakNet 协议版本（可自由指定；默认 0x8 网易）
 
         public delegate void SessionEstablishedDelegate(RaknetSession session);
         public SessionEstablishedDelegate SessionEstablished = delegate { };
 
-        public RaknetClient()
+        /// <summary>
+        /// 创建 RakNet 客户端。
+        /// </summary>
+        /// <param name="rakVersion">RakNet 协议版本号（OpenConnectionRequest1 的 protocol_version）。
+        /// 默认 0x8（网易国服）；Bedrock 原版为 0xB（11），可通过此参数指定。</param>
+        public RaknetClient(byte rakVersion = 0x8)
         {
             Socket = new AsyncUdpClient();
             Socket.PacketReceived += OnPacketReceived;
             guid = (ulong)(new Random().NextDouble() * ulong.MaxValue);
+            rak_version = rakVersion;
         }
 
         private void OnPacketReceived(IPEndPoint peer_addr, byte[] data)
