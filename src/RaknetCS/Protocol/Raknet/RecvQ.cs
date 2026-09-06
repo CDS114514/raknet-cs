@@ -63,8 +63,24 @@ namespace RaknetCS.Protocol.Raknet
                     }
                     break;
                 case Reliability.Reliable:
-                    lock (packetsLock)
-                        packets[frame.sequence_number] = frame;
+                    if (frame.IsFragment())
+                    {
+                        // 普通可靠（非 ordered）帧也可能带 split：超大 UNRELIABLE 会被 RakNet 自动升级为 RELIABLE 再分片。
+                        // 必须同样重组后再投递，否则每一片会被当成独立消息（表现为大消息被切成一堆 ~1340B 碎消息）。
+                        lock (fragmentQueueLock)
+                            fragment_queue.Insert(frame);
+
+                        foreach (FrameSetPacket i in fragment_queue.Flush())
+                        {
+                            lock (packetsLock)
+                                packets[i.sequence_number] = i;
+                        }
+                    }
+                    else
+                    {
+                        lock (packetsLock)
+                            packets[frame.sequence_number] = frame;
+                    }
                     break;
                 case Reliability.ReliableOrdered:
                     if (frame.ordered_frame_index < last_ordered_index)
