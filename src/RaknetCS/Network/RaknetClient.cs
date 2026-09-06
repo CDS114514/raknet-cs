@@ -70,8 +70,18 @@ namespace RaknetCS.Network
             reply2Packet.Deserialize();
 
             Session = new RaknetSession(Socket, peer_addr, guid, rak_version, new RecvQ(), new SendQ(reply2Packet.mtu));
+            bool establishedFired = false;
+            // 等 ConnectionRequest -> ConnectionRequestAccepted -> NewIncomingConnection 握手完成后才视为已连接，
+            // 避免在对端尚未建立会话时就发送业务数据导致首包被丢弃
+            Session.HandshakeCompleted = () =>
+            {
+                if (!establishedFired)
+                {
+                    establishedFired = true;
+                    SessionEstablished(Session);
+                }
+            };
             Session.HandleConnect();
-            SessionEstablished(Session);
         }
 
         public void Send(IPEndPoint peer_addr, byte[] packet)

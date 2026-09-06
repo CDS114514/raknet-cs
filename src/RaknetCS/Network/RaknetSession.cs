@@ -38,6 +38,9 @@ namespace RaknetCS.Network
         public delegate void PacketReceiveBytesDelegate(IPEndPoint address, byte[] bytes);
         public PacketReceiveBytesDelegate SessionReceiveRaw = delegate { };
 
+        // 客户端角色：收到 ConnectionRequestAccepted 并发出 NewIncomingConnection 后触发（真正建立连接）
+        public Action HandshakeCompleted = delegate { };
+
         public RaknetSession(AsyncUdpClient Socket, IPEndPoint Address, ulong guid, byte rakVersion, RecvQ recvQ, SendQ sendQ, bool thrownUnkownPackets = false)
         {
             this.Socket = Socket;
@@ -261,6 +264,7 @@ namespace RaknetCS.Network
             NewIncomingConnection packet_reply = new NewIncomingConnection((IPEndPoint)Socket.Socket.Client.LocalEndPoint, packet.request_timestamp, Common.CurTimestampMillis());
             
             Send(packet_reply, Reliability.ReliableOrdered);
+            HandshakeCompleted();
         }
  
          private void HandleConnectionRequest(IPEndPoint peer_addr, byte[] data)
