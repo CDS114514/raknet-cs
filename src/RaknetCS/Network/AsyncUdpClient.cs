@@ -46,11 +46,26 @@ namespace RaknetCS.Network
             {
                 if (_closed) return;
 
-                Socket = (UdpClient)ar.AsyncState;
-                byte[] receivedData = Socket.EndReceive(ar, ref source);
-                Socket.BeginReceive(recv, Socket);
+                try
+                {
+                    Socket = (UdpClient)ar.AsyncState;
+                    byte[] receivedData = Socket.EndReceive(ar, ref source);
+                    Socket.BeginReceive(recv, Socket);
 
-                PacketReceived(source, receivedData);
+                    PacketReceived(source, receivedData);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // 连接已关闭
+                }
+                catch (SocketException)
+                {
+                    // 对端不可达/套接字中断：丢弃这一包，不杀接收循环
+                }
+                catch (Exception)
+                {
+                    // 单包处理异常不能冒泡到线程池（会直接崩进程）
+                }
             }, Socket);
         }
 

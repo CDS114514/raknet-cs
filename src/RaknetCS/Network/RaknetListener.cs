@@ -158,7 +158,19 @@ namespace RaknetCS.Network
             var session = new RaknetSession(Socket, peer_addr, guid, rak_version, new RecvQ(), new SendQ(req.mtu));
             lock (Sessions)
             {
-                Sessions.Add(peer_addr, session);
+                // 同一端点重复 OCReq2：说明客户端认为上次握手没完成（reply 丢了 / 它自己重连了），
+                // 旧会话此时还没触发断线（ping 超时约 9s），直接 Add 会抛重复键并崩掉进程。
+                // 这里摘掉旧会话的接收回调后替换成新会话 —— 等价于"旧连接失效、重开一条"。
+                if (Sessions.TryGetValue(peer_addr, out var stale))
+                {
+                    try { stale.SessionReceiveRaw -= OnPacketReceived; } catch { /* 忽略 */ }
+                    Sessions[peer_addr] = session;
+                }
+                else
+                {
+                    Sessions.Add(peer_addr, session);
+                }
+
                 Socket.Send(peer_addr, reply2Buf);
                 SessionConnected(session);
             }

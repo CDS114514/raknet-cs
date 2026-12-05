@@ -99,7 +99,7 @@ namespace RaknetCS.Protocol.Raknet
                         {
                             int begin = (max * i);
                             int end = (i == compoundSize - 1) ? buffer.Length : (max * (i + 1));
-                            FrameSetPacket compoundFrame = new FrameSetPacket(reliability, new List<byte>(buffer).GetRange(begin, end - begin).ToArray());
+                            FrameSetPacket compoundFrame = new FrameSetPacket(reliability, buffer.AsSpan(begin, end - begin).ToArray());
                             compoundFrame.flags |= 16;
                             compoundFrame.compound_size = (uint)compoundSize;
                             compoundFrame.compound_id = compound_id;
@@ -146,16 +146,20 @@ namespace RaknetCS.Protocol.Raknet
 
         public void Nack(uint sequence, long tick)
         {
-            for (int i = 0; i < sent_packet.Count; i++)
+            lock (sentPacketLock)
             {
-                var item = sent_packet[i];
-                if (item.Sent && item.Packet.sequence_number == sequence)
+                for (int i = 0; i < sent_packet.Count; i++)
                 {
-                    item.Packet.sequence_number = sequence_number;
-                    sequence_number++;
-                    item.Timestamp = tick;
-                    item.NackCount++;
-                    item.NackedSequenceNumbers.Add(item.Packet.sequence_number);
+                    var item = sent_packet[i];
+                    if (item?.Packet == null) continue;
+                    if (item.Sent && item.Packet.sequence_number == sequence)
+                    {
+                        item.Packet.sequence_number = sequence_number;
+                        sequence_number++;
+                        item.Timestamp = tick;
+                        item.NackCount++;
+                        item.NackedSequenceNumbers.Add(item.Packet.sequence_number);
+                    }
                 }
             }
         }
@@ -173,16 +177,22 @@ namespace RaknetCS.Protocol.Raknet
             ack_sequence_number = sequence;
             List<long> rtts = new List<long>();
 
-            lock (sent_packet)
+            lock (sentPacketLock)
             {
                 for (int i = 0; i < sent_packet.Count; i++)
                 {
                     var item = sent_packet[i];
+                    if (item?.Packet == null)
+                    {
+                        sent_packet.RemoveAt(i);
+                        i--;
+                        continue;
+                    }
+
                     if (item.Packet.sequence_number == sequence || item.NackedSequenceNumbers.Contains(sequence))
                     {
                         rtts.Add(tick - item.Timestamp);
-                        lock (sentPacketLock)
-                            sent_packet.RemoveAt(i);
+                        sent_packet.RemoveAt(i);
                         break;
                     }
                 }
@@ -196,10 +206,11 @@ namespace RaknetCS.Protocol.Raknet
 
         private void Tick(long tick)
         {
-            lock (sent_packet)
+            lock (sentPacketLock)
                 for (int i = 0; i < sent_packet.Count; i++)
                 {
                     var p = sent_packet[i];
+                    if (p?.Packet == null) continue;
                     long curRto = rto;
 
                     for (int j = 0; j < p.NackCount; j++)
@@ -232,6 +243,7 @@ namespace RaknetCS.Protocol.Raknet
                     for (int i = 0; i < sent_packet.Count; i++)
                     {
                         var p = sent_packet[i];
+                        if (p?.Packet == null) continue;
                         if (!p.Sent)
                         {
                             ret.Add(p.Packet);
