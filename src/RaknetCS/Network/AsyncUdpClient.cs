@@ -39,6 +39,16 @@ namespace RaknetCS.Network
             } catch {};
         }
 
+        /// <summary>同步发送（ACK/NACK 用，避免异步发送排队导致 ACK 延迟）</summary>
+        public void SendSync(IPEndPoint address, byte[] packet)
+        {
+            try
+            {
+                Socket?.Send(packet, packet.Length, address);
+            }
+            catch { }
+        }
+
         public void Run()
         {
             IPEndPoint source = new IPEndPoint(0, 0);

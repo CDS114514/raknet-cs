@@ -29,6 +29,12 @@ namespace RaknetCS.Network
         private int repingCount;
         private ulong guid;
 
+        /// <summary>待发送的 ACK 范围（累积后由定时器批量发）</summary>
+        private readonly List<AckRange> _pendingAcks = new List<AckRange>();
+        private const int AckFlushIntervalMs = 5;
+        private IPEndPoint? _ackPeer;
+        private readonly Timer _ackTimer;
+
         private CancellationTokenSource _cts = new CancellationTokenSource();
         private readonly AutoResetEvent _sendEvent = new AutoResetEvent(false);
 
@@ -55,7 +61,34 @@ namespace RaknetCS.Network
             Recvq = recvQ;
 
             StartPing();
+            _ackTimer = new Timer(_ => FlushPendingAcks(), null, AckFlushIntervalMs, AckFlushIntervalMs);
             SenderThread = StartSender();
+        }
+
+        /// <summary>把累积的 ACK 范围一次性同步发出去</summary>
+        private void FlushPendingAcks()
+        {
+            List<AckRange> pending;
+            IPEndPoint? peer;
+
+            lock (_pendingAcks)
+            {
+                if (_pendingAcks.Count == 0 || _ackPeer == null) return;
+
+                pending = new List<AckRange>(_pendingAcks);
+                _pendingAcks.Clear();
+                peer = _ackPeer;
+            }
+
+            try
+            {
+                var packet = new Ack((ushort)Math.Min(pending.Count, ushort.MaxValue), pending);
+                Socket.SendSync(peer, packet.Serialize());
+            }
+            catch
+            {
+                // 忽略：下一轮定时器会继续处理新的 ACK
+            }
         }
 
         public void Subscribe<T>(Action<T> action) where T : Packet {
@@ -173,9 +206,14 @@ namespace RaknetCS.Network
                              var acks = Recvq.GetAck();
                              if (acks.Count != 0)
                              {
-                                 Ack packet = new Ack((ushort)acks.Count, acks);
-                                 byte[] buf = packet.Serialize();
-                                 Socket.Send(peer_addr, buf);
+                                 // ACK 累积，由 _ackTimer 每 5ms 批量同步发出（对齐 Cloudburst 服务端滑动窗口的做法）。
+                                 // 原来每收到一个数据报就立刻异步发一个 ACK，突发大流量时发不出去，
+                                 // 服务端 RTO 先到 → 重传 → 入流量更大，最终雪崩式重传。
+                                 lock (_pendingAcks)
+                                 {
+                                     _ackPeer = peer_addr;
+                                     _pendingAcks.AddRange(acks);
+                                 }
                              }
                          }
                          break;
@@ -282,6 +320,7 @@ namespace RaknetCS.Network
              Connected = false;
             _cts.Cancel();
             PingTimer.Dispose();
+            try { _ackTimer?.Dispose(); } catch { /* 忽略 */ }
              SessionDisconnected(this);
              GC.Collect();
          }
