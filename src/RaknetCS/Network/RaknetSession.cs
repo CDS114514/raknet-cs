@@ -358,6 +358,7 @@ namespace RaknetCS.Network
                     }
                 }
             });
+            thread.IsBackground = true;
             thread.Start();
             return thread;
         }
